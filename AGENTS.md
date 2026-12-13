@@ -6,13 +6,14 @@ instead (also available as `ikctl skill print`).
 
 ## Project overview
 
-`ikctl` is a Go command-line client and public Go SDK for
+`ikctl` is a Go command-line client, `ik` an interactive terminal UI, and both
+share a public Go SDK for
 [InfraKitchen](https://github.com/electrolux-oss/infrakitchen). It talks to the
 InfraKitchen GraphQL API (`/api/graphql`) with personal access tokens
 (`ik_<id>_<secret>`).
 
 - Module: `github.com/rustyrien/ikctl`, Go 1.26.
-- Command shape: `ikctl VERB KIND [NAME|ID] [flags]`.
+- Command shape: `ikctl VERB KIND [NAME|ID] [flags]`; `ik [KIND] [flags]`.
 - The CLI is a thin wrapper: all API logic lives in the `sdk` package, and
   `internal/cli` only parses flags, calls the SDK and prints results.
 
@@ -20,11 +21,14 @@ InfraKitchen GraphQL API (`/api/graphql`) with personal access tokens
 
 | Path | Purpose |
 |------|---------|
-| `cmd/ikctl/main.go` | Entry point; calls `cli.Execute` and exits with its code |
-| `internal/cli/` | Cobra commands, one file per command group (`get.go`, `describe.go`, `apply.go`, `action.go`, `delete.go`, `auth.go`, `config.go`, `discovery.go`, `graphql.go`, `skill.go`, `version.go`); shared code in `root.go` (Factory, global flags), `helpers.go`, `errors.go` (exit codes, structured errors) |
+| `cmd/ikctl/main.go` | CLI entry point; calls `cli.Execute` and exits with its code |
+| `cmd/ik/main.go` | Terminal UI entry point; calls `ik.Execute` |
+| `internal/ik/` | The `ik` command: flags (same connection flags and config as ikctl), terminal check, client setup, then `tui.Run` |
+| `internal/cli/` | Cobra commands, one file per command group (`get.go`, `describe.go`, `apply.go`, `action.go`, `delete.go`, `auth.go`, `config.go`, `discovery.go`, `graphql.go`, `logs.go`, `skill.go`, `version.go`); shared code in `root.go` (Factory, global flags), `helpers.go`, `errors.go` (exit codes, structured errors) |
+| `internal/tui/` | Interactive UI (the `ik` binary) on Bubble Tea v2 + Bubbles + Lip Gloss: `tui.go` (root model, screen stack, header/footer), `kinds.go`, `list.go`, `detail.go` (YAML/Actions/Tree/Logs tabs, text screen), `logs.go` (Logs tab, live follow), `commands.go` (actions, delete, dry-run), `editor.go` (edit/create in `$EDITOR`), `confirm.go` (prompt, confirm, picker overlays), `keys.go`, `styles.go` |
 | `internal/printers/` | table / wide / json / yaml / name / custom-columns output, AGE column formatting |
 | `internal/version/` | Version info set via `-ldflags` |
-| `sdk/` | Public SDK: `client.go` (`New`, options, HTTP), `graphql.go` (`Do`, `GraphQL`), `entity.go` (`EntityClient`: List/ListAll/Get/GetByName/Resolve/Count/Actions/Action/Create/Update/Delete and `*Request` builders), `auth.go` (token parsing/redaction, `Auth.Me`, `Server.Info`), `filter.go`, `errors.go`, `schema.go` (introspection), `fromconfig.go` |
+| `sdk/` | Public SDK: `client.go` (`New`, options, HTTP), `graphql.go` (`Do`, `GraphQL`), `entity.go` (`EntityClient`: List/ListAll/Get/GetByName/Resolve/Count/Actions/Action/Create/Update/Delete and `*Request` builders), `auth.go` (token parsing/redaction, `Auth.Me`, `Server.Info`), `edit.go` (`EditTemplate`, `CreateTemplate`, `ChangedFields`), `manifest.go` (`Manifest`, `ParseManifests`), `logs.go` (`Logs`, `LogRuns`, `LatestRun`, `LogStream`), `subscribe.go` (GraphQL subscriptions over WebSocket, `graphql-transport-ws`, via `github.com/coder/websocket`), `filter.go`, `errors.go`, `schema.go` (introspection), `fromconfig.go` |
 | `sdk/registry/` | The entity kinds (`registry.go`) and their GraphQL operation names, fields and table columns |
 | `sdk/config/` | `~/.config/ikctl/config.yaml` contexts; precedence flags > `IKCTL_*` env > file |
 | `skills/ikctl/` | `SKILL.md` + `references/` for LLM agents; embedded into the binary by `skills/embed.go` |
@@ -33,7 +37,7 @@ InfraKitchen GraphQL API (`/api/graphql`) with personal access tokens
 ## Build, test, lint
 
 ```bash
-make build   # -> bin/ikctl (CGO disabled, version ldflags)
+make build   # -> bin/ikctl and bin/ik (CGO disabled, version ldflags)
 make test    # go test -race -count=1 ./...
 make lint    # go vet + golangci-lint v2.5.0 (config: .golangci.yml)
 make fmt     # gofmt -s
@@ -51,7 +55,8 @@ report no issues. Imports are grouped by `goimports` with
 - **Registry-driven kinds.** Every kind follows the same GraphQL naming
   (`x`, `xs`, `xsCount`, `xActions`, `createX`, `updateX`, `xAction`,
   `deleteX`). Adding a kind = one entry in `sdk/registry/registry.go`
-  (name, plural, aliases, GraphQL names, fields, columns, verbs). Update the
+  (name, plural, aliases, GraphQL names, fields, columns, verbs, and
+  `Logs: true` if the server writes execution logs for it). Update the
   kind list in `README.md` and `skills/ikctl/SKILL.md` too.
 - **Output.** Data goes to stdout, messages and warnings to stderr. Every data
   command supports `-o json|yaml`; lists use the envelope
@@ -67,6 +72,22 @@ report no issues. Imports are grouped by `goimports` with
   require confirmation via `confirm(...)` and accept `--yes`; mutating
   commands support `--dry-run`, which prints the GraphQL request without
   sending it.
+- **TUI.** `internal/tui` calls only `sdk/` (plus `internal/printers` for cell
+  formatting) and never imports `internal/cli`; `ikctl` does not import the TUI
+  (keep UI dependencies out of the CLI binary). SDK calls run in `tea.Cmd`s via
+  `Model.do`; results are messages addressed to a screen with a sequence number
+  so stale responses are dropped. Every mutation goes through a `confirm`
+  overlay (typed object name for execute/destroy/delete), honors `--dry-run` via
+  the SDK `*Request` builders and is unavailable with `--read-only`. TUI tests
+  drive `Update`/`View` directly against an `httptest` server
+  (`internal/tui/tui_test.go`); never start a real editor in tests.
+- **Subscriptions.** While a WebSocket subscription authenticated with a
+  personal access token is open, current servers hold a row lock on that
+  token, so other requests with the same token wait. Make other requests
+  before subscribing and close streams before any further request (the CLI
+  reads history first; the TUI's `stopFollow` runs before every other request
+  of the detail screen and screens implement `closer`). Tests use fake
+  `graphql-transport-ws` servers built with `websocket.Accept`.
 - **Secrets.** Never log or print tokens; use `sdk.RedactToken`. The config
   file is written atomically with `0600` permissions.
 - **Naming.** Do not reference other CLI tools by name in code, docs or
@@ -80,7 +101,9 @@ report no issues. Imports are grouped by `goimports` with
 
 A local InfraKitchen may run at `http://localhost:7777`. Read-only commands
 (`get`, `describe`, `explain`, `api-resources`, `whoami`, `action KIND NAME`
-without an action) are safe for manual checks. **Do not run mutating commands
+without an action, `ik --read-only`) are safe for manual checks. To check the
+TUI by hand, run it in a detached `tmux` session and read the screen with
+`tmux capture-pane -p`. **Do not run mutating commands
 (`create`, `apply`, `delete`, `action ... <action>`, `graphql` mutations)
 against a live server unless the user explicitly asks** - `execute` and
 `destroy` actions provision or tear down real infrastructure. Prefer

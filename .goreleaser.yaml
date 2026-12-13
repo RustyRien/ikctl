@@ -19,6 +19,18 @@ builds:
       - -X github.com/rustyrien/ikctl/internal/version.Date={{ .Date }}
     goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
+  - id: ik
+    main: ./cmd/ik
+    binary: ik
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/rustyrien/ikctl/internal/version.Version={{ .Version }}
+      - -X github.com/rustyrien/ikctl/internal/version.Commit={{ .FullCommit }}
+      - -X github.com/rustyrien/ikctl/internal/version.Date={{ .Date }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
 
 archives:
   - formats: [tar.gz]

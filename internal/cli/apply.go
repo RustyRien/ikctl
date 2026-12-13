@@ -1,33 +1,17 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 
 	"github.com/spf13/cobra"
-	"sigs.k8s.io/yaml"
 
 	"github.com/rustyrien/ikctl/internal/printers"
 	"github.com/rustyrien/ikctl/sdk"
 	"github.com/rustyrien/ikctl/sdk/registry"
 )
-
-// Manifest is an object definition read from a file.
-//
-//	kind: resource
-//	id: <optional, apply only: update this object>
-//	spec:
-//	  name: my-resource
-//	  template_id: ...
-type Manifest struct {
-	Kind string         `json:"kind"`
-	ID   string         `json:"id,omitempty"`
-	Spec map[string]any `json:"spec"`
-}
 
 // MutationResult is the structured output of create/apply.
 type MutationResult struct {
@@ -117,7 +101,7 @@ func runApply(ctx context.Context, f *Factory, o *applyOptions, upsert bool) err
 			return err
 		}
 	}
-	var manifests []Manifest
+	var manifests []sdk.Manifest
 	for _, file := range o.files {
 		ms, err := readManifests(f, file)
 		if err != nil {
@@ -228,9 +212,7 @@ func printResults(f *Factory, format string, results []any) error {
 	return printers.PrintStructured(f.IO.Out, format, map[string]any{"kind": "List", "items": results})
 }
 
-var docSeparator = regexp.MustCompile(`(?m)^---\s*$`)
-
-func readManifests(f *Factory, file string) ([]Manifest, error) {
+func readManifests(f *Factory, file string) ([]sdk.Manifest, error) {
 	var data []byte
 	var err error
 	if file == "-" {
@@ -241,19 +223,9 @@ func readManifests(f *Factory, file string) ([]Manifest, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", file, err)
 	}
-	var out []Manifest
-	for i, doc := range docSeparator.Split(string(data), -1) {
-		if len(bytes.TrimSpace([]byte(doc))) == 0 {
-			continue
-		}
-		var m Manifest
-		if err := yaml.UnmarshalStrict([]byte(doc), &m); err != nil {
-			return nil, usageErrorf("%s: document %d: %v", file, i+1, err)
-		}
-		if m.Kind == "" {
-			return nil, usageErrorf("%s: document %d: missing kind", file, i+1)
-		}
-		out = append(out, m)
+	ms, err := sdk.ParseManifests(data)
+	if err != nil {
+		return nil, usageErrorf("%s: %v", file, err)
 	}
-	return out, nil
+	return ms, nil
 }

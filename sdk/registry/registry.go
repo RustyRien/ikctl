@@ -84,6 +84,8 @@ type Kind struct {
 	Columns []Column `json:"columns"`
 	// Verbs are the supported operations.
 	Verbs []Verb `json:"verbs"`
+	// Logs reports whether objects of this kind write execution logs.
+	Logs bool `json:"logs,omitempty"`
 }
 
 // Supports reports whether the kind supports v.
@@ -93,6 +95,10 @@ func (k Kind) Supports(v Verb) bool { return slices.Contains(k.Verbs, v) }
 func (k Kind) HasActionsQuery() bool {
 	return k.Supports(VerbAction) || k.Supports(VerbUpdate) || k.Supports(VerbDelete)
 }
+
+// LogEntityName returns the entity name used by the server for logs and the
+// log stream, e.g. "source_code_version".
+func (k Kind) LogEntityName() string { return strings.ReplaceAll(k.Name, "-", "_") }
 
 // HasNames reports whether objects of this kind can be looked up by name.
 func (k Kind) HasNames() bool { return k.NameFilter != "" }
@@ -207,6 +213,7 @@ var kinds = []Kind{
 			{Header: "LABELS", Path: "labels", Wide: true},
 		},
 		Verbs: allVerbs,
+		Logs:  true,
 	},
 	{
 		Name: "template", Plural: "templates", Aliases: []string{"tpl", "tmpl"}, Title: "Template",
@@ -263,6 +270,7 @@ var kinds = []Kind{
 			{Header: "DEFAULT BRANCH", Path: "defaultBranch", Wide: true},
 		},
 		Verbs: allVerbs,
+		Logs:  true,
 	},
 	{
 		Name: "source-code-version", Plural: "source-code-versions", Aliases: []string{"scv"}, Title: "SourceCodeVersion",
@@ -282,6 +290,7 @@ var kinds = []Kind{
 			{Header: "ID", Path: "id", Wide: true},
 		},
 		Verbs: allVerbs,
+		Logs:  true,
 	},
 	{
 		Name: "workspace", Plural: "workspaces", Aliases: []string{"ws"}, Title: "Workspace",
@@ -298,6 +307,7 @@ var kinds = []Kind{
 			{Header: "ID", Path: "id", Wide: true},
 		},
 		Verbs: []Verb{VerbGet, VerbList, VerbCreate, VerbUpdate, VerbDelete},
+		Logs:  true,
 	},
 	{
 		Name: "storage", Plural: "storages", Aliases: []string{"st"}, Title: "Storage",
@@ -315,6 +325,7 @@ var kinds = []Kind{
 			{Header: "ID", Path: "id", Wide: true},
 		},
 		Verbs: allVerbs,
+		Logs:  true,
 	},
 	{
 		Name: "secret", Plural: "secrets", Aliases: []string{"sec"}, Title: "Secret",
@@ -351,6 +362,7 @@ var kinds = []Kind{
 			{Header: "ID", Path: "id", Wide: true},
 		},
 		Verbs: allVerbs,
+		Logs:  true,
 	},
 	{
 		Name: "project", Plural: "projects", Aliases: []string{"proj", "prj"}, Title: "Project",
@@ -411,6 +423,7 @@ var kinds = []Kind{
 			{Header: "ERROR", Path: "errorMessage", Wide: true},
 		},
 		Verbs: []Verb{VerbGet, VerbList, VerbUpdate, VerbDelete, VerbAction},
+		Logs:  true,
 	},
 	{
 		Name: "tool", Plural: "tools", Title: "Tool",
@@ -429,6 +442,7 @@ var kinds = []Kind{
 			{Header: "OS/ARCH", Path: "os", Wide: true},
 		},
 		Verbs: []Verb{VerbGet, VerbList, VerbDelete, VerbAction},
+		Logs:  true,
 	},
 	{
 		Name: "task", Plural: "tasks", Title: "Task",
