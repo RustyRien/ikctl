@@ -23,7 +23,9 @@ name or UUID.
 5. **Never print or log the token.** Do not echo `IKCTL_TOKEN`, do not pass the
    token with `--token` on the command line, and do not `cat` the config file
    (`ikctl config view` redacts tokens).
-6. New resources usually stop in status `APPROVAL_PENDING`; a human (or the
+6. **Do not run `ik`.** It is the interactive terminal UI for humans and exits
+   with code 2 without a terminal; use the commands below instead.
+7. New resources usually stop in status `APPROVAL_PENDING`; a human (or the
    user, explicitly) must `approve` them before `execute` provisions them.
 
 ## Authentication
@@ -81,6 +83,30 @@ Typical resource flow: create -> `APPROVAL_PENDING` -> approve -> `dryrun` (opti
 (states: PROVISION, PROVISIONED, DESTROY, DESTROYED; statuses include QUEUED,
 IN_PROGRESS, DONE, ERROR, APPROVAL_PENDING, PENDING, REJECTED, READY).
 An action not in `allowedActions` fails with exit code 5 and lists the allowed ones.
+
+## Logs
+
+Resources, source codes, source code versions, storages, tools, workflows,
+workspaces and executors write execution logs. Each run (one `execute`,
+`destroy`, ...) starts with a `header` line and ends with a `footer` line
+("Status: success Duration: 3s" or an error status).
+
+```bash
+ikctl logs resource my-resource -o json             # latest run: {"kind":"LogList","items":[...]}
+ikctl logs rs my-resource --tail 50                 # last 50 lines of the latest run
+ikctl logs rs my-resource --level error -o json     # only error lines
+ikctl logs rs my-resource --runs -o json            # runs, newest first: executionStart, header
+ikctl logs rs my-resource --run 1792104103 -o json  # one run by executionStart
+ikctl logs rs my-resource --all --tail 200          # across all runs
+```
+
+To diagnose a failed `execute`, read the latest run with `--level error` and
+`--tail 50`. Live streaming (`-f` = history then live, `--stream` = live only,
+both over a WebSocket, JSON lines with `-o json`) runs until interrupted;
+prefer polling `ikctl get resource NAME -o json` for status and reading the
+stored logs afterwards. While a stream is open, some server versions delay
+other requests made with the same token, so do not run other commands in
+parallel with a stream.
 
 ## Creating and updating
 

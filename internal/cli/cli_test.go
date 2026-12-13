@@ -11,6 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
+
 	"github.com/rustyrien/ikctl/sdk"
 	"github.com/rustyrien/ikctl/sdk/config"
 )
@@ -21,6 +24,10 @@ const testToken = "ik_0123456789abcdef0123456789abcdef_secret"
 func fakeAPI(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+			fakeLogStream(t, w, r)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+testToken {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = w.Write([]byte(`{"message":"Invalid authentication credentials"}`))
@@ -49,6 +56,18 @@ func fakeAPI(t *testing.T) *httptest.Server {
 			_, _ = w.Write([]byte(`{"data":{"item":{"id":"1063a79d-c17e-41c3-b576-52e21dbb7239","name":"redis","state":"PROVISION","status":"QUEUED"}}}`))
 		case strings.Contains(q, "deleteResource"):
 			_, _ = w.Write([]byte(`{"data":{"deleted":true}}`))
+		case strings.Contains(q, "logs(filter"):
+			filter, _ := json.Marshal(req.Variables["filter"])
+			switch {
+			case strings.Contains(string(filter), `"level":"header"`):
+				_, _ = w.Write([]byte(`{"data":{"logs":[{"executionStart":42,"createdAt":"2026-01-01T00:00:00Z","data":"User: alice Action: execute","revision":1}]}}`))
+			case strings.Contains(string(filter), `"execution_start"`):
+				_, _ = w.Write([]byte(`{"data":{"logs":[{"level":"header","data":"User: alice Action: execute","createdAt":"2026-01-01T00:00:00Z","executionStart":42},` +
+					`{"level":"info","data":"planning","createdAt":"2026-01-01T00:00:01Z","executionStart":42},` +
+					`{"level":"error","data":"boom","createdAt":"2026-01-01T00:00:02Z","executionStart":42}]}}`))
+			default:
+				_, _ = w.Write([]byte(`{"data":{"logs":[{"executionStart":42}]}}`))
+			}
 		case strings.Contains(q, "serverInfo"):
 			_, _ = w.Write([]byte(`{"data":{"serverInfo":{"version":"v9.9.9"}}}`))
 		default:
@@ -57,6 +76,38 @@ func fakeAPI(t *testing.T) *httptest.Server {
 	}))
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// fakeLogStream serves the logStream subscription: it replays the last stored
+// line (which the client must skip) and one new line, then completes.
+func fakeLogStream(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{sdk.SubscriptionProtocol}})
+	if err != nil {
+		t.Errorf("accept: %v", err)
+		return
+	}
+	defer func() { _ = conn.CloseNow() }()
+	ctx := r.Context()
+	var init struct {
+		Payload map[string]string `json:"payload"`
+	}
+	if err := wsjson.Read(ctx, conn, &init); err != nil || init.Payload["token"] != testToken {
+		_ = conn.Close(4403, "Forbidden")
+		return
+	}
+	_ = wsjson.Write(ctx, conn, map[string]any{"type": "connection_ack"})
+	var sub map[string]any
+	if err := wsjson.Read(ctx, conn, &sub); err != nil {
+		return
+	}
+	for _, l := range []map[string]any{
+		{"level": "error", "data": "boom", "createdAt": "2026-01-01T00:00:02Z"},
+		{"level": "footer", "data": "Status: success", "createdAt": "2026-01-01T00:00:03Z"},
+	} {
+		_ = wsjson.Write(ctx, conn, map[string]any{"id": sub["id"], "type": "next", "payload": map[string]any{"data": map[string]any{"logStream": l}}})
+	}
+	_ = wsjson.Write(ctx, conn, map[string]any{"id": sub["id"], "type": "complete"})
+	_, _, _ = conn.Read(ctx)
 }
 
 type result struct {
@@ -187,6 +238,11 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"delete", "resource", "redis"}, ExitUsage}, // non-interactive without --yes
 		{[]string{"action", "resource", "redis", "destroy", "--yes"}, ExitConflict},
 		{[]string{"create", "-f", "/does/not/exist"}, ExitError},
+		{[]string{"logs", "template", "x"}, ExitUsage},
+		{[]string{"logs", "rs", "redis", "-f", "--stream"}, ExitUsage},
+		{[]string{"logs", "rs", "redis", "--runs", "--tail", "3"}, ExitUsage},
+		{[]string{"logs", "rs", "redis", "-f", "-o", "yaml"}, ExitUsage},
+		{[]string{"logs", "rs", "missing"}, ExitNotFound},
 	}
 	for _, tt := range tests {
 		if r := run(t, "", tt.args...); r.code != tt.code {
@@ -262,5 +318,35 @@ func TestSkillPrint(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ikctl", "SKILL.md")); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestLogs(t *testing.T) {
+	server, _ := setup(t)
+	login(t, server)
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"latest run", []string{"logs", "rs", "redis"}, "==> User: alice Action: execute\nplanning\nERROR boom\n"},
+		{"timestamps", []string{"logs", "rs", "redis", "--timestamps"}, "2026-01-01T00:00:01Z planning\n"},
+		{"runs", []string{"logs", "rs", "redis", "--runs"}, "42 "},
+		{"json", []string{"logs", "rs", "redis", "-o", "json"}, `"kind": "LogList"`},
+		{"follow skips lines already printed", []string{"logs", "rs", "redis", "-f"}, "planning\nERROR boom\n<== Status: success\n"},
+		{"stream only", []string{"logs", "rs", "redis", "--stream"}, "ERROR boom\n<== Status: success\n"},
+		{"stream json lines", []string{"logs", "rs", "redis", "--stream", "-o", "json"}, `{"entityId":"","entity":"","level":"error","data":"boom"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := run(t, "", tt.args...)
+			if r.code != 0 || !strings.Contains(r.stdout, tt.want) {
+				t.Errorf("exit %d\nstdout:\n%s\nstderr:\n%s\nwant %q", r.code, r.stdout, r.stderr, tt.want)
+			}
+			if strings.Count(r.stdout, "boom") > 1 {
+				t.Errorf("duplicated line:\n%s", r.stdout)
+			}
+		})
 	}
 }

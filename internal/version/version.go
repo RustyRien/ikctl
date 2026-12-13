@@ -46,6 +46,9 @@ func Get() Info {
 }
 
 // UserAgent returns the HTTP User-Agent for ikctl.
-func UserAgent() string {
-	return fmt.Sprintf("ikctl/%s (%s/%s)", Get().Version, runtime.GOOS, runtime.GOARCH)
+func UserAgent() string { return UserAgentFor("ikctl") }
+
+// UserAgentFor returns the HTTP User-Agent for the named program (ikctl, ik).
+func UserAgentFor(program string) string {
+	return fmt.Sprintf("%s/%s (%s/%s)", program, Get().Version, runtime.GOOS, runtime.GOARCH)
 }

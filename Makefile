@@ -1,4 +1,3 @@
-BINARY   := ikctl
 PKG      := github.com/rustyrien/ikctl
 VERSION  ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT   ?= $(shell git rev-parse --verify -q HEAD 2>/dev/null)
@@ -14,11 +13,12 @@ GOLANGCI_LINT ?= go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v
 
 all: lint test build
 
-build: ## Build bin/ikctl
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/$(BINARY) ./cmd/ikctl
+build: ## Build bin/ikctl (CLI) and bin/ik (terminal UI)
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ikctl ./cmd/ikctl
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ik ./cmd/ik
 
-install: ## Install ikctl into GOBIN
-	CGO_ENABLED=0 go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/ikctl
+install: ## Install ikctl and ik into GOBIN
+	CGO_ENABLED=0 go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/ikctl ./cmd/ik
 
 test: ## Run unit tests with the race detector
 	go test -race -count=1 ./...

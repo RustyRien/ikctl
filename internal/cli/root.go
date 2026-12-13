@@ -146,7 +146,7 @@ Exit codes:
 			root.AddCommand(c)
 		}
 	}
-	add("basic", newGetCmd(f), newDescribeCmd(f))
+	add("basic", newGetCmd(f), newDescribeCmd(f), newLogsCmd(f))
 	add("manage", newCreateCmd(f), newApplyCmd(f), newDeleteCmd(f), newActionCmd(f), newGraphQLCmd(f))
 	add("discovery", newAPIResourcesCmd(f), newExplainCmd(f))
 	add("auth", newLoginCmd(f), newLogoutCmd(f), newWhoamiCmd(f), newConfigCmd(f))
