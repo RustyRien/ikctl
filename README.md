@@ -17,6 +17,10 @@
 
 ## Install
 
+Prebuilt `ikctl` and `ik` binaries for Linux and macOS (amd64, arm64) are
+attached to each [GitHub release](https://github.com/RustyRien/ikctl/releases).
+Or build from source:
+
 ```bash
 go install github.com/rustyrien/ikctl/cmd/ikctl@latest   # CLI
 go install github.com/rustyrien/ikctl/cmd/ik@latest      # terminal UI
@@ -289,6 +293,13 @@ make test    # unit tests with -race
 make lint    # go vet + golangci-lint
 make build   # bin/ikctl and bin/ik with version information
 ```
+
+CI (`.github/workflows/ci.yml`) runs lint, tests on Linux and macOS, and
+builds both binaries for linux/darwin × amd64/arm64 on every push to `main`
+and every pull request; the builds are kept as workflow artifacts. Pushing a
+`v*` tag (`git tag v0.1.0 && git push origin v0.1.0`) runs
+`.github/workflows/release.yml`, which publishes a GitHub release with
+GoReleaser (`.goreleaser.yaml`).
 
 Project layout:
 

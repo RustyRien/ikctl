@@ -33,6 +33,7 @@ InfraKitchen GraphQL API (`/api/graphql`) with personal access tokens
 | `sdk/config/` | `~/.config/ikctl/config.yaml` contexts; precedence flags > `IKCTL_*` env > file |
 | `skills/ikctl/` | `SKILL.md` + `references/` for LLM agents; embedded into the binary by `skills/embed.go` |
 | `examples/` | SDK usage examples (must compile) |
+| `.github/workflows/` | `ci.yml`: `make lint`, `make test` on Linux and macOS, `make build` for linux/darwin × amd64/arm64 (uploaded as artifacts); `release.yml`: GoReleaser on `v*` tags using `.goreleaser.yaml` |
 
 ## Build, test, lint
 

@@ -17,7 +17,7 @@ builds:
       - -X github.com/rustyrien/ikctl/internal/version.Version={{ .Version }}
       - -X github.com/rustyrien/ikctl/internal/version.Commit={{ .FullCommit }}
       - -X github.com/rustyrien/ikctl/internal/version.Date={{ .Date }}
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
   - id: ik
     main: ./cmd/ik
@@ -29,14 +29,11 @@ builds:
       - -X github.com/rustyrien/ikctl/internal/version.Version={{ .Version }}
       - -X github.com/rustyrien/ikctl/internal/version.Commit={{ .FullCommit }}
       - -X github.com/rustyrien/ikctl/internal/version.Date={{ .Date }}
-    goos: [linux, darwin, windows]
+    goos: [linux, darwin]
     goarch: [amd64, arm64]
 
 archives:
   - formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
     files: [LICENSE, README.md, skills/**/*]
 
 checksum:
