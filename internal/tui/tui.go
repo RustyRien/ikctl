@@ -40,7 +40,7 @@ type Options struct {
 	DryRun bool
 	// Refresh is the list auto-refresh interval; 0 disables it.
 	Refresh time.Duration
-	// Limit is the list page size; sdk.DefaultLimit if <= 0.
+	// Limit is the list page size; sdk.DefaultLimit if <= 0, at most sdk.MaxLimit.
 	Limit int
 	// Timeout is the per-request timeout; DefaultTimeout if <= 0.
 	Timeout time.Duration
@@ -133,6 +133,7 @@ func newModel(ctx context.Context, o Options) (*Model, error) {
 	if o.Limit <= 0 {
 		o.Limit = sdk.DefaultLimit
 	}
+	o.Limit = min(o.Limit, sdk.MaxLimit) // the server returns no more per page
 	if o.Timeout <= 0 {
 		o.Timeout = DefaultTimeout
 	}

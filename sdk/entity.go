@@ -16,6 +16,18 @@ import (
 // DefaultLimit is the page size used when ListOptions.Limit is not set.
 const DefaultLimit = 100
 
+// MaxLimit is the largest page the server returns: it caps every requested
+// range at this many rows. Larger ListOptions.Limit values are lowered to it.
+const MaxLimit = 1000
+
+// pageLimit returns the page size actually used for a requested limit.
+func pageLimit(limit int) int {
+	if limit <= 0 {
+		return DefaultLimit
+	}
+	return min(limit, MaxLimit)
+}
+
 // Object is an API object decoded as JSON. Numbers are json.Number.
 type Object map[string]any
 
@@ -72,7 +84,7 @@ type ListOptions struct {
 	Filter Filter
 	Sort   *Sort
 	Offset int
-	// Limit is the page size; DefaultLimit if <= 0.
+	// Limit is the page size; DefaultLimit if <= 0, at most MaxLimit.
 	Limit int
 	// Fields overrides the GraphQL selection, e.g. "id name variables template { name }".
 	Fields string
@@ -102,10 +114,7 @@ func (e *EntityClient) ListRequest(opts ListOptions) (Request, error) {
 	if opts.Offset < 0 {
 		return Request{}, fmt.Errorf("offset must not be negative")
 	}
-	limit := opts.Limit
-	if limit <= 0 {
-		limit = DefaultLimit
-	}
+	limit := pageLimit(opts.Limit)
 	fields := opts.Fields
 	if fields == "" {
 		fields = e.kind.ListFields
@@ -141,10 +150,7 @@ func (e *EntityClient) List(ctx context.Context, opts ListOptions) (*List, error
 	if err := e.c.Do(ctx, req, &data); err != nil {
 		return nil, err
 	}
-	limit := opts.Limit
-	if limit <= 0 {
-		limit = DefaultLimit
-	}
+	limit := pageLimit(opts.Limit)
 	if data.Items == nil {
 		data.Items = []Object{}
 	}
@@ -154,9 +160,7 @@ func (e *EntityClient) List(ctx context.Context, opts ListOptions) (*List, error
 // ListAll iterates over all objects matching opts, fetching pages of opts.Limit.
 func (e *EntityClient) ListAll(ctx context.Context, opts ListOptions) iter.Seq2[Object, error] {
 	return func(yield func(Object, error) bool) {
-		if opts.Limit <= 0 {
-			opts.Limit = DefaultLimit
-		}
+		opts.Limit = pageLimit(opts.Limit)
 		for {
 			page, err := e.List(ctx, opts)
 			if err != nil {

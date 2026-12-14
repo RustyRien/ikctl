@@ -14,7 +14,8 @@ name or UUID.
 1. **Always pass `-o json`** when you need to read results. JSON goes to stdout;
    errors go to stderr (as JSON when `-o json` is set) with a stable `code`.
 2. **Discover before guessing.** Use `ikctl api-resources -o json` for kinds and
-   verbs, and `ikctl explain KIND [--input] -o json` for fields and input types.
+   verbs, and `ikctl explain KIND [--input] -o json` for fields and input types
+   (`explain` needs a token: the server answers schema introspection only when logged in).
 3. **Preview mutations first.** Run `create`/`apply`/`action` with `--dry-run`,
    show the user what will happen, and only then run it for real.
 4. **Mutations need explicit consent.** `delete` and `action` refuse to run
@@ -56,6 +57,7 @@ ikctl get rs --select "id name outputs" -o json  # custom GraphQL selection
 ikctl get resource my-resource -o json           # one object (bare, not a list)
 ikctl describe resource my-resource -o json      # {"kind","item","allowedActions"}
 ikctl explain resource -o json                   # fields of ResourceType
+ikctl get rs -o wide                             # adds ID, DRIFT (IN_SYNC, DRIFTED, ...) and LABELS
 ikctl get tasks --field-selector entity_id=<uuid> --sort-by createdAt:desc -o json
 ikctl get workflows --sort-by createdAt:desc --limit 5 -o json
 ikctl get audit-logs --field-selector entity_id=<uuid> -o json
@@ -63,6 +65,8 @@ ikctl get audit-logs --field-selector entity_id=<uuid> -o json
 
 List output shape: `{"kind": "ResourceList", "items": [...], "total": N, "offset": 0, "limit": 100}`.
 If `offset + len(items) < total`, more pages exist (use `--offset` or `--all`).
+The server returns at most 1000 objects per page; a larger `--limit` is lowered to 1000
+with a warning on stderr. `--all` fetches every page.
 
 Filter syntax (snake_case field names) is in [references/filters.md](references/filters.md)
 (`ikctl skill print references/filters.md`).

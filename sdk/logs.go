@@ -17,7 +17,7 @@ const (
 )
 
 // logPageSize is the page size used to read a whole run.
-const logPageSize = 1000
+const logPageSize = MaxLimit
 
 const logFields = "id entityId entity level data createdAt executionStart revision auditLogId traceId"
 
@@ -86,12 +86,10 @@ func (e *EntityClient) LatestRun(ctx context.Context, id string) (int64, error) 
 	return lines[0].ExecutionStart, nil
 }
 
-// LogRuns returns the runs of an object, newest first (at most limit; 0 means 100).
+// LogRuns returns the runs of an object, newest first (at most limit; 0 means
+// DefaultLimit, values above MaxLimit are lowered to it).
 func (e *EntityClient) LogRuns(ctx context.Context, id string, limit int) ([]LogRun, error) {
-	if limit <= 0 {
-		limit = DefaultLimit
-	}
-	lines, err := e.queryLogs(ctx, e.logFilter(id).And(Eq("level", LogLevelHeader)), true, 0, limit)
+	lines, err := e.queryLogs(ctx, e.logFilter(id).And(Eq("level", LogLevelHeader)), true, 0, pageLimit(limit))
 	if err != nil {
 		return nil, err
 	}
@@ -125,9 +123,25 @@ func (e *EntityClient) Logs(ctx context.Context, id string, opts LogOptions) ([]
 	}
 
 	if opts.Tail > 0 {
-		lines, err := e.queryLogs(ctx, filter, true, 0, opts.Tail)
-		if err != nil {
-			return nil, err
+		// Newest first, page by page: the server returns at most MaxLimit lines per request.
+		lines := []LogEntry{}
+		seen := map[string]bool{}
+		for offset := 0; offset < opts.Tail; offset += logPageSize {
+			size := min(logPageSize, opts.Tail-offset)
+			page, err := e.queryLogs(ctx, filter, true, offset, size)
+			if err != nil {
+				return nil, err
+			}
+			for _, l := range page {
+				// Lines written meanwhile shift the pages; skip the repeats.
+				if l.ID == "" || !seen[l.ID] {
+					seen[l.ID] = true
+					lines = append(lines, l)
+				}
+			}
+			if len(page) < size {
+				break
+			}
 		}
 		slices.Reverse(lines)
 		return lines, nil

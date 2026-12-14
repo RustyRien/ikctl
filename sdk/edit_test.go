@@ -17,6 +17,8 @@ func resourceObject() sdk.Object {
 		"createdAt": "2026-01-01T00:00:00Z", "revisionNumber": 3, "resourcesCount": 2,
 		"storagePath": "a/b", "labels": []any{"x"}, "variables": []any{map[string]any{"name": "cidr", "value": "10.0.0.0/16"}},
 		"template":       map[string]any{"id": "t1", "name": "Dummy VPC"},
+		"workerTemplate": map[string]any{"id": "w1", "name": "default"},
+		"drift":          map[string]any{"id": "d1", "status": "IN_SYNC"},
 		"integrationIds": []any{map[string]any{"id": "i1", "name": "aws"}},
 		"parents":        []any{map[string]any{"id": "p1", "name": "env"}},
 		"children":       []any{},
@@ -31,11 +33,12 @@ func TestEditTemplateWithoutIntrospection(t *testing.T) {
 	}
 	want := map[string]any{
 		"name": "vpc", "description": "d", "storage_path": "a/b", "labels": []any{"x"},
-		"variables":       []any{map[string]any{"name": "cidr", "value": "10.0.0.0/16"}},
-		"template_id":     "t1",
-		"integration_ids": []any{"i1"},
-		"parents":         []any{"p1"},
-		"children":        []any{},
+		"variables":          []any{map[string]any{"name": "cidr", "value": "10.0.0.0/16"}},
+		"template_id":        "t1",
+		"worker_template_id": "w1", // drift is read-only: no drift_id
+		"integration_ids":    []any{"i1"},
+		"parents":            []any{"p1"},
+		"children":           []any{},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("EditTemplate =\n%#v\nwant\n%#v", got, want)

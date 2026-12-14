@@ -13,7 +13,7 @@ List commands (`ikctl get KIND`) translate flags into the InfraKitchen GraphQL
 | `--field-selector k!=v` | not equal | `--field-selector state!=DESTROYED` |
 | `--filter JSON` | raw filter object | `--filter '{"or":[{"status":"ERROR"},{"status":"CANCELLED"}]}'` |
 | `--sort-by f[:asc\|desc]` | sort (camelCase or snake_case) | `--sort-by createdAt:desc` |
-| `--limit N --offset M` | paging (default limit 100) | `--limit 20 --offset 40` |
+| `--limit N --offset M` | paging (default limit 100, at most 1000: the server's page cap) | `--limit 20 --offset 40` |
 | `--all` | fetch all pages | |
 
 ## Field names

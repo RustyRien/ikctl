@@ -196,13 +196,13 @@ var kinds = []Kind{
 		Name: "resource", Plural: "resources", Aliases: []string{"rs", "res"}, Title: "Resource",
 		GraphQLName: "resource", TypeName: "ResourceType", IDType: "UUID!",
 		NameFilter: "name", NamePath: "name",
-		ListFields: "id name state status labels abstract template { id name } " + auditFields,
+		ListFields: "id name state status labels abstract template { id name } drift { status } " + auditFields,
 		DescribeFields: "id name description state status abstract labels storagePath variables outputs " +
 			"dependencyTags dependencyConfig revisionNumber " + auditFields + " " +
 			"template { id name template } sourceCodeVersion { id identifier } storage { id name } " +
-			"tool { id name version } workspace { id name } project { id name } " +
+			"tool { id name version } workerTemplate { id name } workspace { id name } project { id name } " +
 			"integrationIds { id name } secretIds { id name } parents { id name } children { id name } " +
-			"creator " + userRef,
+			"drift { status checkedAt firstDetectedAt lastError } creator " + userRef,
 		Columns: []Column{
 			{Header: "NAME", Path: "name"},
 			{Header: "TEMPLATE", Path: "template.name"},
@@ -210,6 +210,7 @@ var kinds = []Kind{
 			{Header: "STATUS", Path: "status"},
 			{Header: "AGE", Path: "createdAt", Type: ColumnAge},
 			{Header: "ID", Path: "id", Wide: true},
+			{Header: "DRIFT", Path: "drift.status", Wide: true},
 			{Header: "LABELS", Path: "labels", Wide: true},
 		},
 		Verbs: allVerbs,
@@ -351,8 +352,8 @@ var kinds = []Kind{
 		ListFields: "id name runtime state status labels " + auditFields,
 		DescribeFields: "id name description runtime commandArgs sourceCodeVersion sourceCodeBranch sourceCodeFolder " +
 			"storagePath state status labels revisionNumber " + auditFields + " " +
-			"sourceCode { id identifier } storage { id name } tool { id name version } " +
-			"integrationIds { id name } secretIds { id name } creator " + userRef,
+			"sourceCode { id identifier } storage { id name } tool { id name version } workerTemplate { id name } " +
+			"project { id name } integrationIds { id name } secretIds { id name } creator " + userRef,
 		Columns: []Column{
 			{Header: "NAME", Path: "name"},
 			{Header: "RUNTIME", Path: "runtime"},
@@ -368,14 +369,15 @@ var kinds = []Kind{
 		Name: "project", Plural: "projects", Aliases: []string{"proj", "prj"}, Title: "Project",
 		GraphQLName: "project", TypeName: "ProjectType", IDType: "UUID!",
 		NameFilter: "name", NamePath: "name",
-		ListFields: "id name status labels resourcesCount servicesCount " + auditFields,
+		ListFields: "id name status labels resourcesCount servicesCount executorsCount " + auditFields,
 		DescribeFields: "id name description workspaceId configuration dependencyTags dependencyConfig labels status " +
-			"revisionNumber resourcesCount servicesCount " + auditFields + " owners " + userRef + " creator " + userRef,
+			"revisionNumber resourcesCount servicesCount executorsCount " + auditFields + " owners " + userRef + " creator " + userRef,
 		Columns: []Column{
 			{Header: "NAME", Path: "name"},
 			{Header: "STATUS", Path: "status"},
 			{Header: "RESOURCES", Path: "resourcesCount"},
 			{Header: "SERVICES", Path: "servicesCount"},
+			{Header: "EXECUTORS", Path: "executorsCount"},
 			{Header: "AGE", Path: "createdAt", Type: ColumnAge},
 			{Header: "ID", Path: "id", Wide: true},
 		},
@@ -385,13 +387,15 @@ var kinds = []Kind{
 		Name: "service", Plural: "services", Aliases: []string{"svc"}, Title: "Service",
 		GraphQLName: "service", TypeName: "ServiceType", IDType: "UUID!",
 		NameFilter: "name", NamePath: "name",
-		ListFields: "id name displayName repositoryUrl labels " + auditFields + " project { id name }",
-		DescribeFields: "id name displayName description projectId repositoryUrl labels revisionNumber " + auditFields +
-			" project { id name } owners " + userRef + " creator " + userRef,
+		ListFields: "id name labels " + auditFields + " project { id name } sourceCode { id sourceCodeUrl }",
+		DescribeFields: "id name description projectId sourceCodeId dockerfilePath buildContext buildPlatforms labels " +
+			"revisionNumber " + auditFields + " project { id name } sourceCode { id identifier sourceCodeUrl } " +
+			"registries { id imageRepository registryIntegration { id name } } baseImageRegistries { id name } " +
+			"owners " + userRef + " creator " + userRef,
 		Columns: []Column{
 			{Header: "NAME", Path: "name"},
 			{Header: "PROJECT", Path: "project.name"},
-			{Header: "REPOSITORY", Path: "repositoryUrl"},
+			{Header: "REPOSITORY", Path: "sourceCode.sourceCodeUrl"},
 			{Header: "AGE", Path: "createdAt", Type: ColumnAge},
 			{Header: "ID", Path: "id", Wide: true},
 		},

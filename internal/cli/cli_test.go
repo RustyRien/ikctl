@@ -68,6 +68,14 @@ func fakeAPI(t *testing.T) *httptest.Server {
 			default:
 				_, _ = w.Write([]byte(`{"data":{"logs":[{"executionStart":42}]}}`))
 			}
+		case strings.Contains(q, "items: services("):
+			// Fields the server removed from ServiceType are rejected like the real server does.
+			if strings.Contains(q, "displayName") || strings.Contains(q, "repositoryUrl") {
+				_, _ = w.Write([]byte(`{"errors":[{"message":"Cannot query field 'displayName' on type 'ServiceType'."}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":{"items":[{"id":"5b0e2f4c-4a54-4d43-9c0b-2a8f0e6b1d11","name":"api","project":{"name":"platform"},` +
+				`"sourceCode":{"sourceCodeUrl":"https://github.com/acme/api"},"createdAt":"2026-01-01T00:00:00Z"}],"total":1}}`))
 		case strings.Contains(q, "serverInfo"):
 			_, _ = w.Write([]byte(`{"data":{"serverInfo":{"version":"v9.9.9"}}}`))
 		default:
@@ -218,6 +226,37 @@ func TestGetOutputs(t *testing.T) {
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(r.stdout), &obj); err != nil || obj["name"] != "redis" {
 		t.Errorf("single: %+v", r)
+	}
+}
+
+func TestGetServices(t *testing.T) {
+	server, _ := setup(t)
+	login(t, server)
+	r := run(t, "", "get", "services")
+	for _, want := range []string{"REPOSITORY", "api", "platform", "https://github.com/acme/api"} {
+		if r.code != 0 || !strings.Contains(r.stdout, want) {
+			t.Errorf("services: missing %q in %+v", want, r)
+		}
+	}
+}
+
+func TestGetLimitCappedAtServerMaximum(t *testing.T) {
+	server, _ := setup(t)
+	login(t, server)
+	r := run(t, "", "get", "rs", "--limit", "5000", "-o", "json")
+	var list sdk.List
+	if err := json.Unmarshal([]byte(r.stdout), &list); err != nil || r.code != 0 || list.Limit != sdk.MaxLimit {
+		t.Errorf("get --limit 5000: %+v (%v)", r, err)
+	}
+	if !strings.Contains(r.stderr, "--limit capped at 1000") {
+		t.Errorf("no warning on stderr: %q", r.stderr)
+	}
+}
+
+func TestExplainNeedsToken(t *testing.T) {
+	server, _ := setup(t)
+	if r := run(t, "", "explain", "resource", "--server", server); r.code != ExitAuth || !strings.Contains(r.stderr, "requires authentication") {
+		t.Errorf("explain without token: %+v", r)
 	}
 }
 

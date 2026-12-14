@@ -112,7 +112,7 @@ For scripts and LLM agents use ikctl, which prints JSON.`,
 	fl.BoolVar(&o.readOnly, "read-only", false, "disable all changes (actions, edit, create, delete)")
 	fl.BoolVar(&o.dryRun, "dry-run", false, "show the GraphQL request of a change instead of sending it")
 	fl.DurationVar(&o.refresh, "refresh", 0, "auto-refresh lists at this interval (e.g. 10s; 0 disables)")
-	fl.IntVar(&o.limit, "limit", 50, "objects per page")
+	fl.IntVar(&o.limit, "limit", 50, "objects per page (at most 1000)")
 	fl.StringVar(&o.editor, "editor", "", "editor command for edit/create (default $VISUAL, $EDITOR or vi)")
 	return cmd
 }
