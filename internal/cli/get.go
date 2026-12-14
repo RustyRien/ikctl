@@ -79,7 +79,7 @@ object is printed as-is.`,
 	fl.StringVar(&o.filter, "filter", "", "raw JSON filter object")
 	fl.StringVar(&o.nameLike, "name-like", "", "case-insensitive substring match on the name")
 	fl.StringVar(&o.sortBy, "sort-by", "", "sort by field, optionally with :asc or :desc (e.g. createdAt:desc)")
-	fl.IntVar(&o.limit, "limit", sdk.DefaultLimit, "maximum number of objects per page")
+	fl.IntVar(&o.limit, "limit", sdk.DefaultLimit, "maximum number of objects per page (at most 1000)")
 	fl.IntVar(&o.offset, "offset", 0, "number of objects to skip")
 	fl.BoolVar(&o.all, "all", false, "fetch all pages")
 	fl.StringVar(&o.selectFields, "select", "", "GraphQL field selection to fetch instead of the defaults (see 'ikctl explain KIND')")
@@ -97,6 +97,12 @@ func runGet(cmd *cobra.Command, f *Factory, o *getOptions, args []string) error 
 	}
 	if o.limit <= 0 || o.offset < 0 {
 		return usageErrorf("--limit must be positive and --offset must not be negative")
+	}
+	if o.limit > sdk.MaxLimit {
+		if !o.all { // with --all every page is fetched anyway
+			fmt.Fprintf(f.IO.ErrOut, "Warning: --limit capped at %d, the most the server returns per page; use --all for more.\n", sdk.MaxLimit)
+		}
+		o.limit = sdk.MaxLimit
 	}
 	c, err := f.Client()
 	if err != nil {

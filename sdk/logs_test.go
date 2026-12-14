@@ -64,6 +64,37 @@ func TestLogsTailIsChronological(t *testing.T) {
 	}
 }
 
+func TestLogsTailPastServerCap(t *testing.T) {
+	const total = 2500 // lines "0".."2499", oldest first
+	c, fs := newFakeServer(t, func(_ string, vars map[string]any) (int, string) {
+		r := vars["range"].([]any)
+		start, end := int(r[0].(float64)), int(r[1].(float64))
+		end = min(end, start+sdk.MaxLimit, total)
+		lines := []sdk.LogEntry{}
+		for i := start; i < end; i++ { // newest first, as requested
+			n := fmt.Sprint(total - 1 - i)
+			lines = append(lines, sdk.LogEntry{ID: n, Data: n})
+		}
+		body, _ := json.Marshal(map[string]any{"data": map[string]any{"logs": lines}})
+		return 200, string(body)
+	})
+	lines, err := c.Resources.Logs(context.Background(), "r1", sdk.LogOptions{AllRuns: true, Tail: 1500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 1500 || lines[0].Data != "1000" || lines[1499].Data != "2499" {
+		t.Fatalf("got %d lines, first %+v", len(lines), lines[0])
+	}
+	var ranges []string
+	for _, r := range fs.requests {
+		got, _ := json.Marshal(r.Variables["range"])
+		ranges = append(ranges, string(got))
+	}
+	if strings.Join(ranges, " ") != "[0,1000] [1000,1500]" {
+		t.Errorf("ranges = %v", ranges)
+	}
+}
+
 func TestLogsNoRun(t *testing.T) {
 	c, fs := newFakeServer(t, func(string, map[string]any) (int, string) { return 200, `{"data":{"logs":[]}}` })
 	lines, err := c.Resources.Logs(context.Background(), "r1", sdk.LogOptions{})

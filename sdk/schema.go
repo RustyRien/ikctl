@@ -62,8 +62,14 @@ type SchemaService struct{ c *Client }
 
 const typeRefFragment = `kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } }`
 
-// Type returns the description of a named GraphQL type.
+// Type returns the description of a named GraphQL type. The server answers
+// introspection only for authenticated callers, so without a token Type
+// returns an UNAUTHORIZED *APIError without sending a request.
 func (s *SchemaService) Type(ctx context.Context, name string) (*TypeInfo, error) {
+	if s.c.token == "" {
+		return nil, &APIError{Code: CodeUnauthorized,
+			Message: "schema introspection requires authentication: run 'ikctl login' or set IKCTL_TOKEN"}
+	}
 	q := `query Type($name: String!) { __type(name: $name) {
   name kind description
   fields { name description type { ` + typeRefFragment + ` } }

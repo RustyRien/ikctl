@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -259,5 +260,76 @@ func TestToCamel(t *testing.T) {
 		if got := sdk.ToCamel(in); got != want {
 			t.Errorf("ToCamel(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// cappedServer serves n objects and, like the server, returns at most
+// sdk.MaxLimit of them per request whatever range is asked for.
+func cappedServer(t *testing.T, n int) (*sdk.Client, *fakeServer) {
+	t.Helper()
+	return newFakeServer(t, func(_ string, vars map[string]any) (int, string) {
+		r := vars["range"].([]any)
+		start, end := int(r[0].(float64)), int(r[1].(float64))
+		end = min(end, start+sdk.MaxLimit, n)
+		items := make([]map[string]any, 0, max(end-start, 0))
+		for i := start; i < end; i++ {
+			items = append(items, map[string]any{"id": fmt.Sprint(i)})
+		}
+		body, _ := json.Marshal(map[string]any{"data": map[string]any{"items": items, "total": n}})
+		return 200, string(body)
+	})
+}
+
+func TestListCapsLimitAtServerMaximum(t *testing.T) {
+	tests := []struct {
+		limit, wantLimit int
+		wantRange        string
+	}{
+		{limit: 0, wantLimit: sdk.DefaultLimit, wantRange: "[0,100]"},
+		{limit: 1000, wantLimit: 1000, wantRange: "[0,1000]"},
+		{limit: 5000, wantLimit: sdk.MaxLimit, wantRange: "[0,1000]"},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprint(tt.limit), func(t *testing.T) {
+			c, fs := cappedServer(t, 1500)
+			list, err := c.AuditLogs.List(context.Background(), sdk.ListOptions{Limit: tt.limit})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := json.Marshal(fs.requests[0].Variables["range"]); string(got) != tt.wantRange {
+				t.Errorf("range = %s, want %s", got, tt.wantRange)
+			}
+			if list.Limit != tt.wantLimit || len(list.Items) != tt.wantLimit {
+				t.Errorf("limit = %d, items = %d, want %d", list.Limit, len(list.Items), tt.wantLimit)
+			}
+		})
+	}
+}
+
+func TestListAllPastServerCap(t *testing.T) {
+	c, fs := cappedServer(t, 2500)
+	n := 0
+	for _, err := range c.AuditLogs.ListAll(context.Background(), sdk.ListOptions{Limit: 1500}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		n++
+	}
+	if n != 2500 || len(fs.requests) != 3 {
+		t.Errorf("got %d objects in %d requests, want 2500 in 3", n, len(fs.requests))
+	}
+}
+
+func TestSchemaTypeNeedsToken(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("introspection request sent without a token")
+	}))
+	t.Cleanup(srv.Close)
+	c, err := sdk.New(sdk.WithServer(srv.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Schema.Type(context.Background(), "ResourceType"); !sdk.IsUnauthorized(err) {
+		t.Errorf("err = %v, want UNAUTHORIZED", err)
 	}
 }

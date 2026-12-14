@@ -55,7 +55,7 @@ The token is validated against the server and saved as a *context* in
 | `action KIND NAME\|ID [ACTION]` | List allowed actions or run one (approve, execute, destroy, retry, ...) |
 | `graphql [QUERY]` | Run a raw GraphQL query or mutation |
 | `api-resources` | Kinds, short names and supported verbs |
-| `explain KIND[.FIELD] [--input]` | Fields and input types from the live GraphQL schema |
+| `explain KIND[.FIELD] [--input]` | Fields and input types from the live GraphQL schema (needs a token) |
 | `login` / `logout` / `whoami` | Authentication |
 | `config view\|get-contexts\|use-context\|current-context\|delete-context` | Manage contexts |
 | `version` | Client and server versions |
@@ -74,11 +74,11 @@ Kinds: `resource (rs)`, `template (tpl)`, `integration (int)`, `source-code (sc)
 ikctl get rs --name-like redis
 ikctl get rs --field-selector status=ERROR --field-selector template__name__like=eks
 ikctl get rs --filter '{"or":[{"status":"ERROR"},{"state":"DESTROY"}]}'
-ikctl get templates -l aws,eks --sort-by createdAt:desc --limit 20
+ikctl get templates -l aws,eks --sort-by createdAt:desc --limit 20   # --limit is at most 1000 (server page cap)
 ikctl get rs --all -o json
 
 # Output formats
-ikctl get rs -o wide
+ikctl get rs -o wide    # adds ID, DRIFT and LABELS
 ikctl get rs -o yaml
 ikctl get rs -o name
 ikctl get rs -o custom-columns=NAME:name,TEMPLATE:template.name,STATUS:status

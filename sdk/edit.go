@@ -15,7 +15,7 @@ import (
 var readOnlyFields = map[string]bool{
 	"id": true, "createdAt": true, "updatedAt": true, "createdBy": true, "updatedBy": true,
 	"creator": true, "state": true, "status": true, "revisionNumber": true, "outputs": true,
-	"abstract": true,
+	"abstract": true, "drift": true,
 }
 
 // EditTemplate returns the update input for obj, ready to be edited and
